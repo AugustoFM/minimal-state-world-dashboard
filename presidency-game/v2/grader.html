@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cohort grader · Four Years to Decide v2</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap"><link rel="stylesheet" href="styles2.css"></head><body><div class="wrap">
+<div class="eyebrow">Organiser tool</div><h1>Cohort grader</h1><div class="rule"></div>
+<p class="lede">Paste one code per line, set the number of players, choose a mode. Everything runs in your browser.</p>
+<div class="card"><h3>1. Codes</h3><textarea id="codes" rows="8" placeholder="PLAN2.… (official) or RES2.… (practice replay), one per line; optional 'name<TAB>code'"></textarea></div>
+<div class="card" style="margin-top:10px"><h3>2. Cohort size and mode</h3>
+<label>Number of players to consider (N): <input type="number" id="N" value="30" min="1" max="5000" style="width:110px"></label>
+<p><label><input type="radio" name="m" value="official" checked> <b>Official</b> — re-score submitted <i>plans</i> in hidden worlds derived from the organiser's secret salt (plan codes or the plan inside result codes).</label><br>
+<label><input type="radio" name="m" value="replay"> <b>Practice replay</b> — re-simulate result codes in the world they claim and flag any mismatch (catches typed or edited scores; it does not prove the world was drawn fairly).</label></p>
+<div id="off"><label>Organiser salt (keep secret until grading is done): <input type="text" id="salt" placeholder="e.g. a long random phrase"></label>
+<div class="muted" style="font-size:12.5px">Publish this commitment <i>before</i> collecting plans, reveal the salt afterwards: <span id="hash" class="codebox" style="display:inline-block">—</span></div>
+<label>Worlds per plan: <input type="number" id="nw" value="8" min="1" max="32" style="width:80px"></label> <label>Hidden lever-effectiveness spread σ: <input type="number" id="sig" value="0.3" min="0" max="1" step="0.1" style="width:80px"></label>
+<p class="muted" style="font-size:12.5px">σ is a declared game-layer stress (each lever's effect is scaled by exp(σ·z) per world); it is not an economic estimate.</p></div>
+<p><label><input type="checkbox" id="fill" checked> If fewer than N codes are submitted, fill the cohort with simulated reference players (labelled) so ranks reflect an N-player field.</label></p>
+<button class="primary" id="run">Grade</button></div>
+<div id="out"></div></div><script src="engine.js"></script><script src="grader.js"></script></body></html>
