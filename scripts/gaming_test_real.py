@@ -10,7 +10,7 @@ import json, math, random, statistics
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-E = json.loads((ROOT / "presidency-game/v2/emulator.json").read_text())
+E = json.loads((ROOT / "presidency-game/emulator.json").read_text())
 LEVERS = E["levers"]
 AREAS = ("fiscal", "poverty", "social", "business")
 INTENSITY = {1: 1.0, 2: .8, 3: .6, 4: .4, 5: .2}

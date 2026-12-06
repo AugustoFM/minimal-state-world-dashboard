@@ -1,4 +1,4 @@
-"""Build presidency-game/v2/emulator.json: lever impulse responses from the REAL macro/social model.
+"""Build presidency-game/emulator.json: lever impulse responses from the REAL macro/social model.
 
 Convention: every lever level is in percentage points of GDP in the chosen year;
 POSITIVE = fiscal tightening (spending cut, revenue increase, debt retirement).
@@ -95,33 +95,6 @@ def run_batch(draw, levels_by_name):
         ])
     return out
 
-def poverty_families():
-    d = json.load(open(ROOT / "presidency-game/game_data.json"))
-    S0 = d["paths"]["Lula"]["current_controls"]["+".join(["fiscal_rule"] * 4)]
-    # library level semantics (src/presidency_game.py): level in round h = pace*h ; sign: + = tightening
-    fam_def = {  # candidate, action, pp-of-tightening per unit "pace" (composite), source
-        "transfers": ("Lula", "expand_transfers_investment", -0.1),
-        "tax_lula": ("Lula", "tax_justice_revenue", +0.25),
-        "spend_cuts": ("Flavio", "tesourao_light_cuts", +1.0),
-        "tax_flavio": ("Flavio", "brasil_mais_barato_tax_cuts", -0.5),
-        "priv": ("Flavio", "resume_privatisation", 0.0),
-    }
-    out = {}
-    for fam, (cand, act, pace) in fam_def.items():
-        P = d["paths"][cand]["current_controls"]
-        res = {}
-        for ind in ("poverty_change", "gini_change"):
-            res[ind] = {}
-            for pct in ("10", "50", "90"):
-                vals = []
-                for r in range(4):
-                    diffs = [v[pct]["rounds"][r][ind] - S0[pct]["rounds"][r][ind] for k, v in P.items() if k.split("+")[r] == act]
-                    level = pace * (r + 1)
-                    vals.append(0.0 if level == 0 else float(np.mean(diffs)) / level)
-                res[ind][pct] = vals
-        out[fam] = res
-    return out
-
 def main():
     t0 = time.time()
     draws = [a.draw(SEED + i, i) for i in range(K)]
@@ -138,9 +111,10 @@ def main():
         if k % 8 == 0: print(f"world {k}/{K} {time.time()-t0:.0f}s", flush=True)
     # linearity + additivity + holdout validation against the real model
     rng = np.random.default_rng(7); errs = []; spread = []
-    for k in range(0, K, max(1, K // 8)):
+    for i in range(50):
+        k = i % K
         base_direct = run({}, draws[k])
-        for _ in range(6):
+        for _ in range(1):
             lv = {}
             for _j in range(6):
                 lev = levers[rng.integers(len(levers))]; t = int(rng.integers(1, 5)); lv[(lev, t)] = float(rng.uniform(-0.8, 0.8))
@@ -156,7 +130,7 @@ def main():
            "S0": np.round(S0, 5).tolist(), "R": np.round(R, 5).tolist(),
            "validation": val,
            "provisional": ["GDP level and primary balance are diagnostic outputs; investment rate is not emitted by run_corner."]}
-    Path(ROOT / "presidency-game/v2/emulator.json").write_text(json.dumps(out, separators=(",", ":")))
+    Path(ROOT / "presidency-game/emulator.json").write_text(json.dumps(out, separators=(",", ":")))
     print("done", time.time() - t0)
 
 if __name__ == "__main__": main()

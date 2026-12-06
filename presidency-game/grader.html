@@ -1,8 +1,8 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cohort grader · Four Years to Decide v2</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap"><link rel="stylesheet" href="styles2.css"></head><body><div class="wrap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap"><link rel="stylesheet" href="styles.css"></head><body><div class="wrap">
 <div class="eyebrow">Organiser tool</div><h1>Cohort grader</h1><div class="rule"></div>
-<p class="lede">Paste one code per line, set the number of players, choose a mode. Everything runs in your browser.</p>
-<div class="card"><h3>1. Codes</h3><textarea id="codes" rows="8" placeholder="PLAN2.… (official) or RES2.… (practice replay), one per line; optional 'name<TAB>code'"></textarea></div>
+<p class="lede">Upload every player's results file, set the number of players, choose a mode. Everything runs in your browser.</p>
+<div class="card"><h3>1. Results files</h3><input type="file" id="files" multiple accept=".json,application/json"><div id="fl" class="muted" style="font-size:12.5px;margin:6px 0"></div><p class="muted" style="margin:6px 0">Or paste plan codes / old result codes, one per line:</p><textarea id="codes" rows="8" placeholder="PLAN2.… (official) or RES2.… (practice replay), one per line; optional 'name<TAB>code'"></textarea></div>
 <div class="card" style="margin-top:10px"><h3>2. Cohort size and mode</h3>
 <label>Number of players to consider (N): <input type="number" id="N" value="30" min="1" max="5000" style="width:110px"></label>
 <p><label><input type="radio" name="m" value="official" checked> <b>Official</b> — re-score submitted <i>plans</i> in hidden worlds derived from the organiser's secret salt (plan codes or the plan inside result codes).</label><br>

@@ -6,7 +6,7 @@ Audit date: 2026-12-06. Scope: `PLAN_GAME_V2_draft.md`, the consolidated v2 plan
 
 1. **Major — the draft and final action menus do not agree.**
 
-   Evidence: the draft specifies 8 Lula and 10 Flavio actions, including Lula efficiency review, Flavio pension freeze, and Flavio health/education-floor indexing. The implemented v2 menu has 7 Lula and 8 Flavio actions (`presidency-game/v2/engine.js`). The consolidated plan says “Lula 7, Flavio 8,” but the request-to-implementation table does not enumerate the dropped actions.
+   Evidence: the draft specifies 8 Lula and 10 Flavio actions, including Lula efficiency review, Flavio pension freeze, and Flavio health/education-floor indexing. The implemented v2 menu has 7 Lula and 8 Flavio actions (`presidency-game/engine.js`). The consolidated plan says “Lula 7, Flavio 8,” but the request-to-implementation table does not enumerate the dropped actions.
 
    Fix: keep the consolidated 7/8 menu as authoritative and add a short manual note listing the three draft-only actions as excluded. Do not silently re-add them: the filed programme/config does not provide model-ready, candidate-specific parameters for all three.
 
@@ -42,7 +42,7 @@ Audit date: 2026-12-06. Scope: `PLAN_GAME_V2_draft.md`, the consolidated v2 plan
 
 7. **Major — the current anti-gaming claim is not met.**
 
-   Evidence: `node presidency-game/v2/engine_test.js` passes all 32 invariants. The current `gaming_test.js` run with 30 trials reports A2 mean scores of 94.11 (Lula) and 92.93 (Flavio), A3−A2 gaps of 0.85 and 0.66, and A2 beating every A1 in all trials. The configured target A2 median percentile <=85 is therefore not met; the consolidated plan correctly discloses this.
+   Evidence: `node presidency-game/engine_test.js` passes all 32 invariants. The current `gaming_test.js` run with 30 trials reports A2 mean scores of 94.11 (Lula) and 92.93 (Flavio), A3−A2 gaps of 0.85 and 0.66, and A2 beating every A1 in all trials. The configured target A2 median percentile <=85 is therefore not met; the consolidated plan correctly discloses this.
 
    Fix: keep the result disclosed and use the options in section 7 of the consolidated plan. Hidden worlds and mandate salt are not sufficient to make a public linear emulator resistant to optimisation.
 
@@ -54,7 +54,7 @@ Audit date: 2026-12-06. Scope: `PLAN_GAME_V2_draft.md`, the consolidated v2 plan
 
 9. **Major — the requested 30-plan fidelity comparison is not yet a committed acceptance result.**
 
-   Evidence: the v2 emulator records a 48-plan holdout validation in `PLAN_GAME_V2.md` and `emulator.json`, but the G0 task asks for 30 random multi-year plans comparing direct `adapter.run_path` results with an emulator fitted from `game_data.json`. A targeted real-model baseline run completed successfully; the full microdata-backed batch is materially slower than the Node emulator and is not represented by a reproducible G0 output file.
+   Evidence: the v2 emulator records a 48-plan holdout validation in `PLAN_GAME_V2.md` and `emulator.json`, but the G0 task asks for 30 random multi-year plans comparing direct `adapter.run_path` results with an emulator fitted from the retired v1 library. A targeted real-model baseline run completed successfully; the full microdata-backed batch is materially slower than the Node emulator and is not represented by a reproducible G0 output file.
 
    Fix: make the G2 validation script emit the requested plan count, indicator-wise max/median absolute errors, and p10–p90 spread in `emulator.json`. Treat that result as the authoritative fidelity check, rather than carrying forward the draft’s unverified regression claim.
 

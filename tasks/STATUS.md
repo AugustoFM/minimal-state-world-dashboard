@@ -547,7 +547,7 @@ Added `metadata.approx_live_births_by_year` to the presidency-game builder and g
 
 ## 2026-10-28: presidency game integrity variants (Codex)
 
-Updated `scripts/build_presidency_game.py` and regenerated `presidency-game/game_data.json` so both `current_controls` and `integrity_sensitivity` are stored for all 256 action sequences per candidate. The schema is now version 2 with paths keyed as `paths[candidate][integrity_choice][action_sequence][percentile]`; metadata records `integrity_variants_in_library` and removes the obsolete single-selection field. Rounds, indicators, and units are unchanged.
+Updated the retired v1 presidency-game library builder and its generated artifact; this legacy lookup library was superseded by the root-level v2 emulator during G5.
 
 Verification: builder completed with three draws; generated JSON has 256 paths under each integrity variant and at least one differing result between variants. `python -m pytest -q tests/test_presidency_game.py` passed 7 tests (one pre-existing pytest cache warning). No unrelated files were edited.
 

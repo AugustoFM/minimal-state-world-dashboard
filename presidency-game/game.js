@@ -1,351 +1,92 @@
-// Four Years to Decide -- front end for the presidency-game data library.
-//
-// Architecture note: game_data.json precomputes outcomes for complete 4-round
-// action sequences only. Round N's outcome is identical across every full
-// sequence sharing the same first N actions (the underlying model is a
-// forward-only annual recursion -- verified directly against the data before
-// writing this file), so a partial choice is looked up by padding the
-// undecided remaining rounds with a filler action. This needs no new data: it
-// relies on forward-causality, not on guessing future rounds correctly.
-//
-// Lula and Flávio now have their own distinct, candidate-specific 4-action
-// menus (config/programs_2026.yaml), not a shared symmetric one -- so the
-// filler action used to pad an unfinished sequence is per candidate, and
-// labels/descriptions are read from game_data.json's own sourced
-// metadata.action_definitions rather than duplicated here. "Hold the fiscal
-// rule" (Lula's current-law action) reproduces Brazil's S0 baseline exactly
-// (zero deltas, flat infant mortality -- verified directly against the data),
-// so it is used as the single reference path for "vs. doing nothing
-// differently" comparisons for BOTH candidates: that baseline is the macro
-// model's own status quo, not specific to either candidate's programme.
-const FILLER_ACTION_BY_CANDIDATE = { Lula: 'fiscal_rule', Flavio: 'tesourao_light_cuts' };
-const REFERENCE_CANDIDATE = 'Lula';
-const REFERENCE_SEQUENCE_KEY = 'fiscal_rule+fiscal_rule+fiscal_rule+fiscal_rule';
-const PERCENTILE = '50'; // central estimate; p10/p90 shown as the uncertainty range alongside it
+(function () {
+  'use strict';
+  const E = Engine, $ = (s, r) => (r || document).querySelector(s), app = $('#app');
+  const COL = { fiscal: 'var(--fis)', poverty: 'var(--pov)', social: 'var(--soc)', business: 'var(--bus)' };
+  const AREA_ORDER = E.AREAS, AL = E.AREA_LABEL;
+  const S = { step: 'setup', cand: null, plan: [[], [], [], []], year: 0, world: null, w: null };
+  const f = (x, d = 2) => (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(d);
+  const rnd = () => { const a = new Uint32Array(2); crypto.getRandomValues(a); return a; };
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const actions = () => E.ACTIONS[S.cand];
+  const cur = () => S.plan[S.year];
+  function setStep(s) { S.step = s; render(); window.scrollTo(0, 0); }
 
-// Populated from game_data.json's metadata.action_definitions in init() --
-// {candidate: {action_id: {label, blurb}}}. See ACTION_INFO's fill-in below.
-const ACTION_INFO = { Lula: null, Flavio: null };
+  function render() { ({ setup: rSetup, plan: rPlan, reveal: rReveal, final: rFinal })[S.step](); }
 
-const CANDIDATE_INFO = {
-  Lula: {
-    name: 'Luiz Inácio Lula da Silva', party: 'PT',
-    blurb: 'Four of his own filed programme’s levers: hold the existing spending-growth rule, expand transfers and investment, raise revenue from high incomes and tax expenditures, or continue the pace of his first term.',
-  },
-  Flavio: {
-    name: 'Flávio Bolsonaro', party: 'PL',
-    blurb: 'Four of his own filed programme’s levers: light or deeper administrative cuts (the “Tesourão”), tax cuts on consumption and energy, or resumed privatisation.',
-  },
-};
-
-const INDICATOR_INFO = {
-  debt_to_gdp: { label: 'Debt / GDP', unit: '% of GDP', decimals: 1, lowerIsBetter: true, absolute: true },
-  unemployment_change: { label: 'Unemployment vs. status quo', unit: 'pp', decimals: 2, lowerIsBetter: true, absolute: false },
-  infant_mortality: { label: 'Infant mortality', unit: 'per 1,000 live births', decimals: 2, lowerIsBetter: true, absolute: true },
-  poverty_change: { label: 'Poverty vs. status quo', unit: 'pp', decimals: 2, lowerIsBetter: true, absolute: false },
-  gini_change: { label: 'Gini vs. status quo', unit: 'points', decimals: 3, lowerIsBetter: true, absolute: false },
-};
-const INDICATOR_ORDER = ['debt_to_gdp', 'unemployment_change', 'infant_mortality', 'poverty_change', 'gini_change'];
-
-const OKUN_CENTRAL = 0.1878; // src/macro.py: unemployment_change_pp = -okun * gdp_level_vs_s0_pct (Pessoa 2014, central)
-const GDP_BRL_MILLION = 12738600; // config/parameters.yaml base_real_gdp.central, 2025 BRL million -- held fixed across the 4 years for this conversion (a disclosed simplification)
-const DEFAULT_VSL_BRL_MILLION = 5.5; // IPEA/Stivali (2023) random-effects meta-analysis, central estimate
-
-const App = (() => {
-  let DATA = null;
-  let hasIntegrityVariants = false;
-  const state = { candidate: null, integrity: 'current_controls', actions: [], round: 1 };
-
-  async function init() {
-    const res = await fetch('game_data.json');
-    DATA = await res.json();
-    hasIntegrityVariants = Array.isArray(DATA.metadata && DATA.metadata.integrity_variants_in_library)
-      && DATA.metadata.integrity_variants_in_library.length > 1;
-    const defs = (DATA.metadata && DATA.metadata.action_definitions) || {};
-    for (const cand of ['Lula', 'Flavio']) {
-      ACTION_INFO[cand] = {};
-      for (const [id, def] of Object.entries(defs[cand] || {})) {
-        ACTION_INFO[cand][id] = { label: def.label, blurb: def.description };
-      }
-    }
-    renderCandidates();
-    document.querySelectorAll('.toggle-btn[data-choice]').forEach((btn) => {
-      btn.onclick = () => setIntegrity(btn.dataset.choice);
-    });
+  function rSetup() {
+    app.innerHTML = `<h2>Whose presidency are you playing?</h2><p class="sub">Both menus are drawn from each candidate's own filed 2026 programme and run through the same model. Menus differ in size because the programmes propose different things.</p>
+    <div class="cards">${['Lula', 'Flavio'].map(c => `<button class="card pick" data-c="${c}"><h3>${c === 'Lula' ? 'Lula (PT)' : 'Flávio Bolsonaro (PL)'}</h3><div class="muted">${E.ACTIONS[c].length} playable measures</div><ul>${AREA_ORDER.map(a => { const n = E.ACTIONS[c].filter(x => x.area === a).length; return `<li>${AL[a]}: ${n}</li>`; }).join('')}</ul></button>`).join('')}</div>
+    <div class="nav"><span></span><button class="primary" id="go" disabled>Begin year 1</button></div>`;
+    app.querySelectorAll('.pick').forEach(b => b.onclick = () => { S.cand = b.dataset.c; app.querySelectorAll('.pick').forEach(x => x.classList.toggle('on', x === b)); $('#go').disabled = false; });
+    $('#go').onclick = () => { const r = rnd(); S.world = { k: r[0] % E.EMU.worlds, u: (r[1] % 10000) / 10000 }; S.w = E.mandateFromSalt('p' + r[0] + '-' + r[1]); S.plan = [[], [], [], []]; S.year = 0; setStep('plan'); };
   }
 
-  function goStep(name) {
-    document.querySelectorAll('section.step').forEach((el) => { el.hidden = el.dataset.step !== name; });
-    const order = ['setup', 'round', 'reveal', 'final'];
-    const dots = document.querySelectorAll('#progress span');
-    const roundOffset = name === 'round' || name === 'reveal' ? state.round : (name === 'final' ? 5 : 0);
-    dots.forEach((dot, i) => {
-      dot.classList.remove('active', 'done');
-      if (i < roundOffset) dot.classList.add('done');
-      else if (i === roundOffset) dot.classList.add('active');
-    });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  function stanceHeld() { const p = S.plan.map(y => y.map(s => ({ ...s }))); for (let t = S.year + 1; t < 4; t++) p[t] = cur().map(s => ({ ...s })); return p; }
+  const SAMPLE = Array.from({ length: 16 }, (_, i) => ({ k: i * 4, u: 0.5 }));
+  function rPlan() {
+    const y = S.year, stance = cur(), used = new Set(stance.map(s => s.id));
+    const grp = AREA_ORDER.map(a => { const list = actions().filter(x => x.area === a); if (!list.length) return ''; return `<div class="area"><h3><span class="dot" style="background:${COL[a]}"></span>${AL[a]}</h3>${list.map(x => `<div class="act"><div><b>${esc(x.label)}</b><br><small>${esc(x.desc)}</small><br><span class="chip ${x.tag.split(' ')[0]}">${esc(x.tag)}</span><span class="chip ${x.tag === 'assumption' ? 'assumption' : ''}">max ${x.size} pp GDP${x.tag === 'assumption' ? ' (assumed size)' : ''}</span><span class="chip" title="${esc(x.source)}">source ⓘ</span></div><div><button class="mini add" data-id="${x.id}" ${used.has(x.id) || stance.length >= 5 ? 'disabled' : ''}>+ Add</button></div></div>`).join('')}</div>`; }).join('');
+    const slots = [1, 2, 3, 4, 5].map(r => { const s = stance.find(z => z.rank === r), a = s && E.actionById(S.cand, s.id); return `<div class="slot ${s ? 'full' : ''}"><div class="rk">${r}</div><div>${s ? `<b>${esc(a.label)}</b><div class="bar"><i style="width:${E.INTENSITY[r] * 100}%;background:${COL[a.area]}"></i></div><small class="muted">intensity ${Math.round(E.INTENSITY[r] * 100)}% → ${(a.size * E.INTENSITY[r]).toFixed(3)} pp GDP</small>` : `<span class="muted">${r === 1 ? 'Rank 1 — applied to the maximum' : r === 5 ? 'Rank 5 — minimum intensity' : 'empty'}</span>`}</div><div>${s ? `<button class="mini up" data-id="${s.id}">▲</button><button class="mini dn" data-id="${s.id}">▼</button><button class="mini rm" data-id="${s.id}">✕</button>` : ''}</div></div>`; }).join('');
+    app.innerHTML = `<div class="eyebrow">${S.cand === 'Lula' ? 'Lula' : 'Flávio Bolsonaro'} · year ${y + 1} of 4 · model year ${2026 + y} (programme term year ${2027 + y})</div><h2>Set this year's stance</h2><p class="sub">Up to 5 measures, ranked. Rank 1 is applied at full programme size, rank 5 at 20%. The charts assume you <b>hold this stance through year 4</b>, and show how it lands across 16 sampled model worlds.</p>
+    <div class="planner"><div>${grp}</div><div><div class="card"><h3>Your stance — year ${y + 1}</h3><div class="slots">${slots}</div>${y > 0 ? '<div style="margin-top:8px"><button class="mini" id="copy">Copy last year\'s stance</button></div>' : ''}</div><div class="charts" id="charts" style="margin-top:10px"></div></div></div>
+    <div class="nav"><button class="ghost" id="back">${y === 0 ? 'Change candidate' : 'Previous year'}</button><button class="primary" id="next">${y === 3 ? 'See four-year results' : 'See what happens in year ' + (y + 1)}</button></div>`;
+    app.querySelectorAll('.add').forEach(b => b.onclick = () => { const used = new Set(stance.map(s => s.rank)); let r = 1; while (used.has(r)) r++; stance.push({ id: b.dataset.id, rank: r }); render(); });
+    const swap = (id, d) => { const s = stance.find(z => z.id === id), o = stance.find(z => z.rank === s.rank + d); if (s.rank + d < 1 || s.rank + d > 5) return; if (o) { o.rank = s.rank; } s.rank += d; render(); };
+    app.querySelectorAll('.up').forEach(b => b.onclick = () => swap(b.dataset.id, -1)); app.querySelectorAll('.dn').forEach(b => b.onclick = () => swap(b.dataset.id, 1));
+    app.querySelectorAll('.rm').forEach(b => b.onclick = () => { S.plan[y] = stance.filter(s => s.id !== b.dataset.id); render(); });
+    if ($('#copy')) $('#copy').onclick = () => { S.plan[y] = S.plan[y - 1].map(s => ({ ...s })); render(); };
+    $('#back').onclick = () => { if (y === 0) setStep('setup'); else { S.year--; setStep('plan'); } };
+    $('#next').onclick = () => setStep('reveal');
+    drawCharts();
   }
 
-  function renderCandidates() {
-    const grid = document.getElementById('candidate-grid');
-    grid.innerHTML = '';
-    for (const id of ['Lula', 'Flavio']) {
-      const info = CANDIDATE_INFO[id];
-      const btn = document.createElement('button');
-      btn.className = 'candidate-card';
-      btn.innerHTML = `<div class="cand-name">${info.name}</div><div class="cand-party">${info.party}</div><p class="cand-blurb">${info.blurb}</p>`;
-      btn.onclick = () => selectCandidate(id, btn);
-      grid.appendChild(btn);
-    }
+  function drawCharts() {
+    const held = stanceHeld(), per = SAMPLE.map(w => E.areaScores(S.cand, held, w.k, w.u).areas), box = $('#charts');
+    const q = (arr, p) => { const s = arr.slice().sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
+    // A: area percentile ranges
+    let A = `<div class="card"><h3>Where this stance lands, by area</h3><p class="muted" style="margin:0 0 4px;font-size:12.5px">% of 300 reference plans you would beat (higher = better), across 16 worlds: bar = 10th–90th percentile of worlds, dot = median.</p><svg viewBox="0 0 420 ${AREA_ORDER.length * 34 + 22}" width="100%">`;
+    AREA_ORDER.forEach((a, i) => { const v = per.map(p => p[a]), y = 18 + i * 34; A += `<text x="0" y="${y + 4}">${AL[a]}</text><rect x="130" y="${y - 5}" width="280" height="10" rx="5" fill="#eceae2"/><rect x="${130 + 2.8 * q(v, .1)}" y="${y - 5}" width="${Math.max(3, 2.8 * (q(v, .9) - q(v, .1)))}" height="10" rx="5" fill="${COL[a]}" opacity=".55"/><circle cx="${130 + 2.8 * q(v, .5)}" cy="${y}" r="6" fill="${COL[a]}"/><text x="${130 + 2.8 * q(v, .5) - 8}" y="${y - 10}">${Math.round(q(v, .5))}</text>`; });
+    A += `<text x="130" y="${AREA_ORDER.length * 34 + 14}">0</text><text x="400" y="${AREA_ORDER.length * 34 + 14}">100</text></svg></div>`;
+    // B: debt fan
+    const paths = SAMPLE.map(w => E.simulate(S.cand, held, w.k, w.u).map(y => y.debtAbs)), base = SAMPLE.map(w => E.EMU.S0[w.k].map(r => r[0]));
+    const all = [].concat(...paths, ...base), lo = Math.min(...all) - 1, hi = Math.max(...all) + 1, X = i => 40 + i * 120, Y = v => 150 - (v - lo) / (hi - lo) * 125;
+    const band = pts => pts.map(([x, y]) => x + ',' + y).join(' ');
+    const lo10 = [0, 1, 2, 3].map(t => q(paths.map(p => p[t]), .1)), med = [0, 1, 2, 3].map(t => q(paths.map(p => p[t]), .5)), hi90 = [0, 1, 2, 3].map(t => q(paths.map(p => p[t]), .9)), b50 = [0, 1, 2, 3].map(t => q(base.map(p => p[t]), .5));
+    const poly = [...hi90.map((v, t) => [X(t), Y(v)]), ...lo10.map((v, t) => [X(3 - t) , Y(lo10[3 - t])])];
+    const B = `<div class="card"><h3>Debt / GDP path</h3><p class="muted" style="margin:0 0 4px;font-size:12.5px">Median (solid) and 10–90% band of worlds under your held stance vs the median do-nothing baseline (dashed).</p><svg viewBox="0 0 420 175" width="100%"><polygon points="${band([...hi90.map((v, t) => [X(t), Y(v)]), ...[3, 2, 1, 0].map(t => [X(t), Y(lo10[t])])])}" fill="var(--blue)" opacity=".18"/><polyline points="${band(med.map((v, t) => [X(t), Y(v)]))}" fill="none" stroke="var(--blue)" stroke-width="2.5"/><polyline points="${band(b50.map((v, t) => [X(t), Y(v)]))}" fill="none" stroke="#777" stroke-dasharray="5 4"/>${[0, 1, 2, 3].map(t => `<text x="${X(t) - 12}" y="168">Yr ${t + 1}</text>`).join('')}<text x="2" y="${Y(hi)+10}">${hi.toFixed(0)}%</text><text x="2" y="150">${lo.toFixed(0)}%</text><text x="${X(3) - 62}" y="${Y(med[3]) - 6}">${med[3].toFixed(1)}% vs ${b50[3].toFixed(1)}%</text></svg></div>`;
+    // C: fiscal impulse this year
+    const imp = cur().map(s => { const a = E.actionById(S.cand, s.id), g = a.size * E.INTENSITY[s.rank]; const net = Object.values(a.vec).reduce((x, y) => x + y, 0) * g; return { a, net, g }; });
+    const tot = imp.reduce((s, x) => s + x.net, 0);
+    const C = `<div class="card"><h3>This year's fiscal impulse</h3><p class="muted" style="margin:0 0 4px;font-size:12.5px">Net tightening (+) or loosening (−), pp of GDP, before any growth feedback.</p>${imp.length ? imp.map(x => `<div style="display:grid;grid-template-columns:1fr 70px;gap:8px;font-size:12.5px"><span>${esc(x.a.label)}</span><b class="${x.net >= 0 ? 'good' : 'bad'}">${f(x.net, 3)}</b></div>`).join('') + `<hr><div style="display:grid;grid-template-columns:1fr 70px;gap:8px"><b>Net</b><b>${f(tot, 3)}</b></div>` : '<span class="muted">No measures selected: baseline (current law).</span>'}</div>`;
+    box.innerHTML = A + B + C;
   }
 
-  function selectCandidate(id, btnEl) {
-    state.candidate = id;
-    document.querySelectorAll('.candidate-card').forEach((el) => el.classList.remove('selected'));
-    btnEl.classList.add('selected');
-    const card = document.getElementById('integrity-card');
-    card.hidden = false;
-    const sensBtn = document.getElementById('btn-integrity-sensitivity');
-    sensBtn.disabled = !hasIntegrityVariants;
-    if (!hasIntegrityVariants) sensBtn.title = 'Not yet available in this version of the data library.';
-    setIntegrity('current_controls');
-    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  function rReveal() {
+    const sim = E.simulate(S.cand, S.plan.map((y, t) => t <= S.year ? y : []), S.world.k, S.world.u), y = sim[S.year], base = E.EMU.S0[S.world.k][S.year];
+    const tile = (l, v, d, u, good) => `<div class="card"><div class="muted">${l}</div><div class="big">${v}</div><div class="${good ? 'good' : 'bad'}">${d} ${u}</div></div>`;
+    app.innerHTML = `<h2>Year ${S.year + 1} results <span class="muted" style="font-size:14px">(model year ${2026 + S.year}; programme term year ${2027 + S.year})</span></h2><p class="sub">One hidden model world is in play for the whole run. Differences are against the do-nothing baseline of that world.</p>
+    <div class="grid5">${tile('Debt / GDP', y.debtAbs.toFixed(1) + '%', f(y.debt), 'pp vs baseline', y.debt <= 0)}${tile('Unemployment', f(y.unemp), '', 'pp vs baseline', y.unemp <= 0)}${tile('Infant mortality', f(y.im, 3), '', 'per 1000 vs baseline', y.im <= 0)}${tile('Poverty (provisional)', f(y.pov), '', 'pp vs baseline', y.pov <= 0)}${tile('Gini (provisional)', f(y.gini), '', 'points vs baseline', y.gini <= 0)}</div>
+    <div class="nav"><button class="ghost" id="re">Reconsider this year</button><button class="primary" id="nx">${S.year === 3 ? 'See four-year results' : 'Year ' + (S.year + 2)}</button></div>`;
+    $('#re').onclick = () => setStep('plan'); $('#nx').onclick = () => { if (S.year === 3) setStep('final'); else { S.year++; if (!S.plan[S.year].length) S.plan[S.year] = []; setStep('plan'); } };
   }
 
-  function backToCandidates() {
-    document.getElementById('integrity-card').hidden = true;
+  function spark(vals, color, lbl, goodLow) { const m = Math.max(...vals.map(Math.abs), 1e-9), pts = vals.map((v, i) => `${10 + i * 60},${30 - v / m * 22}`).join(' '); return `<svg viewBox="0 0 200 60" width="100%"><line x1="10" y1="30" x2="190" y2="30" stroke="#ccc"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2.5"/>${vals.map((v, i) => `<circle cx="${10 + i * 60}" cy="${30 - v / m * 22}" r="3.5" fill="${color}"/>`).join('')}<text x="2" y="58">${lbl}</text></svg>`; }
+  function rFinal() {
+    const w = S.world, wl = [{ k: w.k, u: w.u }], sim = E.simulate(S.cand, S.plan, w.k, w.u), res = E.evaluate(S.cand, S.plan, wl, S.w), m = res.raw;
+    const planCode = E.encodePlan(S.cand, S.plan, { k: w.k, u: +w.u.toFixed(4) });
+    const file = { format: 'four-years-to-decide-result', version: 2, candidate: S.cand, plan_code: planCode, world: { k: w.k, u: +w.u.toFixed(4) }, mandate: AREA_ORDER.map(a => +S.w[a].toFixed(4)), areas: AREA_ORDER.map(a => +res.areas[a].toFixed(2)), overall: +res.overall.toFixed(2), created: new Date().toISOString() };
+    const series = { fiscal: [sim.map(y => y.debt), 'Debt vs baseline (pp)'], poverty: [sim.map(y => y.pov), 'Poverty vs baseline (pp)'], social: [sim.map(y => y.im * 1000), 'Infant mortality (per million births)'], business: [sim.map(y => y.unemp), 'Unemployment vs baseline (pp)'] };
+    const rawTxt = { fiscal: `${f(m.debt)} pp debt/GDP (60% end-year + 40% average)`, poverty: `${f(m.pov)} pp poverty, ${f(m.gini)} Gini pts (4-yr means, provisional)`, social: `${f(m.im, 3)} infant deaths per 1000 (4-yr mean; small effects)`, business: `${f(m.unemp)} pp unemployment (4-yr mean)` };
+    app.innerHTML = `<h2>Four years, in full</h2><p class="sub">${S.cand === 'Lula' ? 'Lula' : 'Flávio Bolsonaro'} programme · your hidden world #${w.k} · mandate revealed below.</p>
+    <div class="card"><div class="eyebrow">Overall grade under the voters' mandate</div><div class="score">${res.overall.toFixed(1)}</div><div>equal-weights grade ${res.overallEqual.toFixed(1)} · your rank among real players is produced later by the <a href="grader.html">grading page</a></div>
+      <p class="muted" style="font-size:12.5px;margin:6px 0 0">Grade = Σ mandate weight × area score. Area score = % of 300 fixed reference plans you beat in your world (50 = typical, 100 = best). The mandate (how much voters care about each area) is drawn <i>after</i> you lock your plan.</p></div>
+    <div class="cards" style="margin-top:10px">${AREA_ORDER.map(a => `<div class="card"><h3><span class="dot" style="background:${COL[a]}"></span>${AL[a]}${a === 'social' ? ' <span class="muted" style="font-size:11px">(infant-mortality proxy)</span>' : ''}</h3><div class="big">${res.areas[a].toFixed(0)}<span class="muted" style="font-size:14px"> / 100</span></div><div class="muted" style="font-size:12.5px">mandate weight ${(S.w[a] * 100).toFixed(0)}%</div>${spark(series[a][0], COL[a], series[a][1])}<div style="font-size:12.5px">${rawTxt[a]}</div></div>`).join('')}</div>
+    <div class="card" style="margin-top:10px"><h3>Your four stances</h3><table><tr><th>Year</th><th>Ranked measures (1 = maximum)</th></tr>${S.plan.map((y, t) => `<tr><td>${t + 1}</td><td>${y.length ? y.slice().sort((a, b) => a.rank - b.rank).map(s => `${s.rank}. ${esc(E.actionById(S.cand, s.id).label)}`).join(' · ') : '<span class="muted">no measures (baseline)</span>'}</td></tr>`).join('')}</table></div>
+    <div class="card" style="margin-top:10px"><h3>Your results file</h3><p class="muted" style="font-size:12.5px">Download this file and upload it on the <a href="grader.html">grading page</a> once all players have finished. The grader re-scores your plan itself, so the file cannot be improved by editing the numbers.</p><label>Your name or team: <input type="text" id="pname" placeholder="optional" style="max-width:280px"></label> <button class="primary" id="dl">Download results file</button><div style="margin-top:8px" class="muted">Plan code (also inside the file):</div><div class="codebox">${planCode}</div></div>
+    <div class="nav"><button class="ghost" id="again">Play again</button><button class="primary" id="other">Try the other candidate</button></div>`;
+    $('#dl').onclick = () => { file.player = ($('#pname').value || '').trim(); const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }), el = document.createElement('a'); el.href = URL.createObjectURL(blob); el.download = 'result-' + (file.player || 'player').replace(/[^a-z0-9_-]+/gi, '_') + '-' + S.cand.toLowerCase() + '.json'; document.body.appendChild(el); el.click(); el.remove(); };
+    $('#again').onclick = () => setStep('setup'); $('#other').onclick = () => { S.cand = S.cand === 'Lula' ? 'Flavio' : 'Lula'; const r = rnd(); S.world = { k: r[0] % E.EMU.worlds, u: (r[1] % 10000) / 10000 }; S.w = E.mandateFromSalt('p' + r[0] + '-' + r[1]); S.plan = [[], [], [], []]; S.year = 0; setStep('plan'); };
   }
 
-  function setIntegrity(choice) {
-    state.integrity = choice;
-    document.querySelectorAll('.toggle-btn').forEach((el) => el.classList.remove('selected'));
-    const el = document.getElementById(choice === 'current_controls' ? 'btn-integrity-current' : 'btn-integrity-sensitivity');
-    if (el) el.classList.add('selected');
-    document.getElementById('btn-start-rounds').disabled = false;
-  }
-
-  function startRounds() {
-    state.actions = [];
-    state.round = 1;
-    goStep('round');
-    renderRoundActions();
-  }
-
-  function renderRoundActions() {
-    document.getElementById('round-badge').textContent = `Year ${state.round} of 4`;
-    document.getElementById('round-number').textContent = state.round;
-    const yearLabel = state.round === 1 ? 'the first year' : `year ${state.round}`;
-    document.getElementById('round-sub').textContent = state.round === 1
-      ? `Choose the fiscal path for ${CANDIDATE_INFO[state.candidate].name}'s first year in office.`
-      : `Last year ended where you saw it. Choose this year's path -- you can change strategy at any point.`;
-    const grid = document.getElementById('action-grid');
-    grid.innerHTML = '';
-    for (const id of Object.keys(ACTION_INFO[state.candidate])) {
-      const info = ACTION_INFO[state.candidate][id];
-      const btn = document.createElement('button');
-      btn.className = 'action-card';
-      btn.innerHTML = `<div class="box"></div><div class="txt"><b>${info.label}</b><p>${info.blurb}</p></div>`;
-      btn.onclick = () => selectAction(id, btn);
-      grid.appendChild(btn);
-    }
-    document.getElementById('btn-round-continue').disabled = true;
-    document.getElementById('btn-round-back').style.visibility = state.round === 1 ? 'hidden' : 'visible';
-  }
-
-  function selectAction(id, btnEl) {
-    state.pendingAction = id;
-    document.querySelectorAll('.action-card').forEach((el) => el.classList.remove('selected'));
-    btnEl.classList.add('selected');
-    document.getElementById('btn-round-continue').disabled = false;
-  }
-
-  function roundBack() {
-    if (state.round === 1) { goStep('setup'); return; }
-    state.round -= 1;
-    state.actions.pop();
-    goStep('round');
-    renderRoundActions();
-    // restore the previous selection visually
-    const prevAction = state.actions[state.round - 1];
-    if (prevAction) {
-      const idx = Object.keys(ACTION_INFO[state.candidate]).indexOf(prevAction);
-      const card = document.querySelectorAll('.action-card')[idx];
-      if (card) selectAction(prevAction, card);
-    }
-  }
-
-  function lookupPath(actionsSoFar, candidate) {
-    const cand = candidate || state.candidate;
-    const filler = FILLER_ACTION_BY_CANDIDATE[cand];
-    const padded = actionsSoFar.concat(Array(4 - actionsSoFar.length).fill(filler));
-    const key = padded.join('+');
-    const byIntegrity = hasIntegrityVariants ? DATA.paths[cand][state.integrity] : DATA.paths[cand];
-    return byIntegrity[key];
-  }
-
-  // The reference ("vs. doing nothing differently") is always Lula's "hold
-  // the fiscal rule" path -- it reproduces the model's own S0 status-quo
-  // baseline exactly, which is candidate-agnostic, so the same reference
-  // applies whichever candidate you're playing.
-  function referencePath() {
-    const byIntegrity = hasIntegrityVariants
-      ? DATA.paths[REFERENCE_CANDIDATE][state.integrity]
-      : DATA.paths[REFERENCE_CANDIDATE];
-    return byIntegrity[REFERENCE_SEQUENCE_KEY];
-  }
-
-  function fmt(value, decimals) {
-    const sign = value > 0 ? '+' : '';
-    return sign + value.toFixed(decimals);
-  }
-
-  function revealRound() {
-    state.actions.push(state.pendingAction);
-    const path = lookupPath(state.actions);
-    const round = path[PERCENTILE].rounds[state.round - 1];
-    const roundLo = path['10'].rounds[state.round - 1];
-    const roundHi = path['90'].rounds[state.round - 1];
-    const ref = referencePath()[PERCENTILE].rounds[state.round - 1];
-
-    document.getElementById('reveal-title').textContent = `Year ${state.round}: ${ACTION_INFO[state.candidate][state.pendingAction].label}`;
-    document.getElementById('reveal-meta').innerHTML = `<b>${CANDIDATE_INFO[state.candidate].name}</b> &middot; ${round.year}`;
-
-    const grid = document.getElementById('reveal-grid');
-    grid.innerHTML = '';
-    for (const key of INDICATOR_ORDER) {
-      const info = INDICATOR_INFO[key];
-      const val = round[key];
-      const lo = roundLo[key];
-      const hi = roundHi[key];
-      const deltaVsRef = info.absolute ? (val - ref[key]) : val;
-      const isGood = info.lowerIsBetter ? deltaVsRef <= 0 : deltaVsRef >= 0;
-      const tile = document.createElement('div');
-      tile.className = 'ind-tile';
-      const displayVal = info.absolute ? val.toFixed(info.decimals) : fmt(val, info.decimals);
-      tile.innerHTML = `
-        <div class="label">${info.label}</div>
-        <div class="val ${deltaVsRef === 0 ? '' : (isGood ? 'good' : 'bad')}">${displayVal} <span style="font-size:13px;color:var(--muted);">${info.unit}</span></div>
-        <div class="range">range across uncertainty: ${lo.toFixed(info.decimals)} to ${hi.toFixed(info.decimals)}</div>
-        ${info.absolute ? `<div class="range">vs. holding the current-law fiscal rule: ${fmt(deltaVsRef, info.decimals)} ${info.unit}</div>` : ''}
-      `;
-      grid.appendChild(tile);
-    }
-    document.getElementById('btn-reveal-continue').textContent = state.round < 4 ? `Continue to year ${state.round + 1}` : 'See the full four years';
-    goStep('reveal');
-  }
-
-  function nextRoundOrFinish() {
-    if (state.round < 4) {
-      state.round += 1;
-      goStep('round');
-      renderRoundActions();
-    } else {
-      renderFinal();
-      goStep('final');
-    }
-  }
-
-  function renderFinal() {
-    document.getElementById('final-sub').textContent =
-      `${CANDIDATE_INFO[state.candidate].name}'s term, as you played it: ${state.actions.map((a) => ACTION_INFO[state.candidate][a].label).join(' → ')}.`;
-    renderCharts();
-    const slider = document.getElementById('vsl-slider');
-    slider.value = DEFAULT_VSL_BRL_MILLION;
-    updateScore();
-    slider.oninput = updateScore;
-  }
-
-  function updateScore() {
-    const vslBrlMillion = parseFloat(document.getElementById('vsl-slider').value);
-    document.getElementById('vsl-value').textContent = `R$${vslBrlMillion.toFixed(1)}M`;
-    const path = lookupPath(state.actions)[PERCENTILE];
-    const ref = referencePath()[PERCENTILE];
-    const births = (DATA.metadata && DATA.metadata.approx_live_births_by_year) || {};
-
-    let debtTotal = 0, unemploymentTotal = 0, mortalityTotal = 0, totalDeathsDelta = 0;
-    for (let i = 0; i < 4; i++) {
-      const round = path.rounds[i];
-      const refRound = ref.rounds[i];
-      const debtDelta = round.debt_to_gdp - refRound.debt_to_gdp;
-      const unemploymentGdpEquiv = round.unemployment_change / OKUN_CENTRAL;
-      const mortalityDelta = round.infant_mortality - refRound.infant_mortality;
-      const birthsThisYear = births[String(round.year)] || births[round.year] || 2700000;
-      const deathsDelta = (mortalityDelta / 1000) * birthsThisYear;
-      const mortalityCostBrl = deathsDelta * vslBrlMillion; // both in millions of BRL
-      const mortalityCostPp = (mortalityCostBrl / GDP_BRL_MILLION) * 100;
-      debtTotal += debtDelta;
-      unemploymentTotal += unemploymentGdpEquiv;
-      mortalityTotal += mortalityCostPp;
-      totalDeathsDelta += deathsDelta;
-    }
-    const costPp = debtTotal + unemploymentTotal + mortalityTotal;
-    const score = -costPp; // higher is better, 0 = identical to the protect-everything reference
-    const el = document.getElementById('score-value');
-    el.textContent = `${score >= 0 ? '+' : ''}${score.toFixed(2)} pp of GDP`;
-    el.className = `score-value ${score > 0.01 ? 'good' : (score < -0.01 ? 'bad' : '')}`;
-
-    const breakdown = document.getElementById('score-breakdown');
-    if (breakdown) {
-      const deathsLabel = totalDeathsDelta >= 0
-        ? `~${totalDeathsDelta.toFixed(1)} more infant deaths than the reference path over 4 years`
-        : `~${Math.abs(totalDeathsDelta).toFixed(1)} fewer infant deaths than the reference path over 4 years`;
-      breakdown.innerHTML = `
-        <div>Debt term: ${fmt(-debtTotal, 3)} pp</div>
-        <div>Unemployment term (via Okun): ${fmt(-unemploymentTotal, 3)} pp</div>
-        <div>Value-of-life term: ${fmt(-mortalityTotal, 4)} pp (${deathsLabel})</div>
-      `;
-    }
-  }
-
-  function sparkline(values, width, height) {
-    const min = Math.min(...values, 0);
-    const max = Math.max(...values, 0);
-    const span = (max - min) || 1;
-    const pts = values.map((v, i) => {
-      const x = (i / (values.length - 1)) * (width - 8) + 4;
-      const y = height - 4 - ((v - min) / span) * (height - 8);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    });
-    const zeroY = height - 4 - ((0 - min) / span) * (height - 8);
-    return `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">
-      <line x1="0" y1="${zeroY.toFixed(1)}" x2="${width}" y2="${zeroY.toFixed(1)}" stroke="var(--line)" stroke-width="1" stroke-dasharray="3,3"/>
-      <polyline points="${pts.join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-      ${pts.map((p) => `<circle cx="${p.split(',')[0]}" cy="${p.split(',')[1]}" r="3" fill="var(--accent)"/>`).join('')}
-    </svg>`;
-  }
-
-  function renderCharts() {
-    const path = lookupPath(state.actions)[PERCENTILE];
-    const grid = document.getElementById('charts-grid');
-    grid.innerHTML = '';
-    for (const key of INDICATOR_ORDER) {
-      const info = INDICATOR_INFO[key];
-      const values = path.rounds.map((r) => r[key]);
-      const card = document.createElement('div');
-      card.className = 'chart-card';
-      const finalDisplay = info.absolute ? values[3].toFixed(info.decimals) : fmt(values[3], info.decimals);
-      card.innerHTML = `<div class="chart-label">${info.label}</div>${sparkline(values, 320, 90)}<div class="chart-final">Year 4: ${finalDisplay} ${info.unit}</div>`;
-      grid.appendChild(card);
-    }
-  }
-
-  function resetAll() {
-    state.candidate = null; state.actions = []; state.round = 1;
-    document.getElementById('integrity-card').hidden = true;
-    document.querySelectorAll('.candidate-card').forEach((el) => el.classList.remove('selected'));
-    goStep('setup');
-  }
-
-  function switchCandidate() {
-    const other = state.candidate === 'Lula' ? 'Flavio' : 'Lula';
-    resetAll();
-    const idx = other === 'Lula' ? 0 : 1;
-    const card = document.querySelectorAll('.candidate-card')[idx];
-    if (card) selectCandidate(other, card);
-  }
-
-  return { goStep, selectCandidate, backToCandidates, setIntegrity, startRounds, selectAction, roundBack, revealRound, nextRoundOrFinish, resetAll, switchCandidate, init };
+  fetch('emulator.json').then(r => r.json()).then(j => { E.load(j); render(); }).catch(e => { app.innerHTML = '<div class="card bad">Could not load emulator.json: ' + esc(e.message) + '. Serve the folder over HTTP (GitHub Pages or <code>python -m http.server</code>).</div>'; });
 })();
-
-window.addEventListener('DOMContentLoaded', App.init);

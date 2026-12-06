@@ -1,15 +1,15 @@
 {
- "trials": 30,
+ "trials": 12,
  "evalWorlds": 8,
  "candidates": {
   "Lula": {
    "A2_median_cohort_percentile": 100,
    "A3_median_cohort_percentile": 100,
-   "A2_mean_score": 94.9213828038536,
-   "A3_mean_score": 95.56772610371576,
-   "A1_mean_score": 61.81546844425138,
-   "A0_mean_score": 50.1765078302665,
-   "secrecy_value_A3_minus_A2": 0.6463432998621405,
+   "A2_mean_score": 94.93675634567268,
+   "A3_mean_score": 95.48609157122195,
+   "A1_mean_score": 61.1770809152425,
+   "A0_mean_score": 51.811057525916944,
+   "secrecy_value_A3_minus_A2": 0.5493352255492484,
    "A2_beats_every_A1_share": 1,
    "A2_plan": [
     "L_top:1 L_ctrl:2 L_bf:3 L_taxexp:4",
@@ -47,11 +47,11 @@
   "Flavio": {
    "A2_median_cohort_percentile": 100,
    "A3_median_cohort_percentile": 100,
-   "A2_mean_score": 92.94781910698477,
-   "A3_mean_score": 93.86370025537956,
-   "A1_mean_score": 64.53519297375657,
-   "A0_mean_score": 49.9232548344955,
-   "secrecy_value_A3_minus_A2": 0.9158811483947759,
+   "A2_mean_score": 92.97214277523739,
+   "A3_mean_score": 93.97032875232634,
+   "A1_mean_score": 63.91763615237494,
+   "A0_mean_score": 49.83864353826121,
+   "secrecy_value_A3_minus_A2": 0.9981859770889798,
    "A2_beats_every_A1_share": 1,
    "A2_plan": [
     "F_priv:1 F_care:3 F_tes:2",

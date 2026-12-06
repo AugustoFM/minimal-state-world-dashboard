@@ -41,48 +41,15 @@ def test_debt_is_carried_and_early_action_changes_later_debt(adapter: Presidency
     assert changed.loc[changed["round"].eq(4), "debt_gdp"].iloc[0] != protected.loc[protected["round"].eq(4), "debt_gdp"].iloc[0]
 
 
-def test_generated_percentiles_and_units() -> None:
-    data = json.loads((ROOT / "presidency-game/game_data.json").read_text(encoding="utf-8"))
-    assert set(data["indicators"]) == set(INDICATORS)
-    assert all(entry["unit"] for entry in data["indicators"].values())
-    for candidate_paths in data["paths"].values():
-        assert set(candidate_paths) == {"current_controls", "integrity_sensitivity"}
-        for integrity_paths in candidate_paths.values():
-            assert len(integrity_paths) == 256
-            for percentiles in integrity_paths.values():
-                values = {p: percentiles[str(p)]["rounds"] for p in (10, 50, 90)}
-                assert all(len(rounds) == 4 for rounds in values.values())
-                for indicator in INDICATORS:
-                    for index in range(4):
-                        assert values[10][index][indicator] <= values[50][index][indicator] + 1e-12
-                        assert values[50][index][indicator] <= values[90][index][indicator] + 1e-12
-
-    sequence = "+".join([PRIMARY_ACTIONS["Lula"][0]] * 4)
-    current = data["paths"]["Lula"]["current_controls"][sequence]["50"]["rounds"]
-    sensitive = data["paths"]["Lula"]["integrity_sensitivity"][sequence]["50"]["rounds"]
-    assert any(current[index][indicator] != sensitive[index][indicator] for index in range(4) for indicator in INDICATORS)
-    assert data["metadata"]["integrity_variants_in_library"] == ["current_controls", "integrity_sensitivity"]
-    assert "integrity_selected_for_library" not in data["actions"]
-    assert set(data["metadata"]["action_definitions"]) == {"Lula", "Flavio"}
-    assert set(data["metadata"]["action_definitions"]["Lula"]) == set(PRIMARY_ACTIONS["Lula"])
-    assert set(data["metadata"]["action_definitions"]["Flavio"]) == set(PRIMARY_ACTIONS["Flavio"])
-
-
-def test_generated_birth_proxy_metadata_is_derived_from_population() -> None:
-    data = json.loads((ROOT / "presidency-game/game_data.json").read_text(encoding="utf-8"))
-    births = data["metadata"]["approx_live_births_by_year"]
-    years = [str(data["base_year"] + offset) for offset in range(1, 5)]
-    assert set(births) == set(years)
-    assert all(2_000_000 <= births[year] <= 3_500_000 for year in years)
-
-    population = pd.read_csv(ROOT / "data/brazil/population.csv")
-    expected = population.loc[
-        population["iso3"].eq("BR")
-        & population["age"].eq(0)
-        & population["year"].isin(map(int, years))
-        & population["sex"].eq("Ambos")
-    ].set_index("year")["population"].to_dict()
-    assert {int(year): value for year, value in births.items()} == expected
+def test_root_emulator_schema_and_validation() -> None:
+    data = json.loads((ROOT / "presidency-game/emulator.json").read_text(encoding="utf-8"))
+    assert data["worlds"] == 64
+    assert len(data["R"]) == 64
+    assert data["validation"]["n_plans"] == 50
+    assert "poverty_218_change_vs_s0_pp" in data["indicators"]
+    assert "gini_change_vs_s0_points" in data["indicators"]
+    assert "gdp_level_vs_s0_pct" in data["indicators"]
+    assert "primary_balance_gdp" in data["indicators"]
 
 
 def test_action_mappings_exist() -> None:
