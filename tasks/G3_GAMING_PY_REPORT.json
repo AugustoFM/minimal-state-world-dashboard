@@ -1,0 +1,50 @@
+{
+  "worlds": 64,
+  "random_plans": 400,
+  "candidates": {
+    "Lula": {
+      "A2_mean_score": 86.71666666666667,
+      "A3_mean_score": 86.71666666666667,
+      "A3_minus_A2": 0.0,
+      "A2_median_percentile": 86.89583333333333,
+      "league_12_best_plan_win_share": [
+        0.0,
+        0.12,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.88,
+        0.0
+      ],
+      "weighting_note": "Area reweighting changes the public objective; fiscal and business optima are not poverty optima in the real-model response surface.",
+      "area_argmax_distinct": 4
+    },
+    "Flavio": {
+      "A2_mean_score": 87.55,
+      "A3_mean_score": 87.55,
+      "A3_minus_A2": 0.0,
+      "A2_median_percentile": 87.25,
+      "league_12_best_plan_win_share": [
+        0.0,
+        0.76,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.24,
+        0.0,
+        0.0
+      ],
+      "weighting_note": "Area reweighting changes the public objective; fiscal and business optima are not poverty optima in the real-model response surface.",
+      "area_argmax_distinct": 3
+    }
+  }
+}
